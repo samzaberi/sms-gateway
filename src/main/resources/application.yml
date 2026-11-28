@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: sms-gateway
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/smsgateway}
+    username: ${DB_USERNAME:smsgateway}
+    password: ${DB_PASSWORD:smsgateway}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+smpp:
+  host: ${SMPP_HOST:localhost}
+  port: ${SMPP_PORT:2775}
+  # Bind used for submit_sm
+  tx:
+    system-id: ${SMPP_TX_SYSTEM_ID:tx_user}
+    password: ${SMPP_TX_PASSWORD:tx_pass}
+    system-type: ${SMPP_TX_SYSTEM_TYPE:}
+  # Bind used for receiving deliver_sm (delivery receipts)
+  rx:
+    system-id: ${SMPP_RX_SYSTEM_ID:rx_user}
+    password: ${SMPP_RX_PASSWORD:rx_pass}
+    system-type: ${SMPP_RX_SYSTEM_TYPE:}
+  enquire-link-interval: 30s
+  transaction-timeout: 10s
+  bind-timeout: 15s
+  reconnect-delay: 5s
+  reconnect-max-delay: 60s
+  # submit_sm per second across this instance
+  submit-tps: 50
+  worker:
+    poll-interval: 500ms
+    batch-size: 100
+    max-attempts: 5
+    retry-base-delay: 5s
+    stuck-submitting-timeout: 5m
+  dlr:
+    # How the DLR id relates to the submit_sm_resp id:
+    # AS_IS | SUBMIT_HEX_DLR_DECIMAL | SUBMIT_DECIMAL_DLR_HEX
+    id-format: ${SMPP_DLR_ID_FORMAT:AS_IS}
+    unmatched-retry-interval: 30s
+    unmatched-ttl: 24h
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    org.jsmpp: INFO

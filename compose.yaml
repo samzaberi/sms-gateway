@@ -1,0 +1,9 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: smsgateway
+      POSTGRES_USER: smsgateway
+      POSTGRES_PASSWORD: smsgateway
+    ports:
+      - "5432:5432"
