@@ -23,18 +23,9 @@ public record SmppProperties(
         @DefaultValue("5s") Duration reconnectDelay,
         @DefaultValue("60s") Duration reconnectMaxDelay,
         @DefaultValue("50") @Min(1) int submitTps,
-        @Valid @DefaultValue Worker worker,
         @Valid @DefaultValue Dlr dlr) {
 
     public record Credentials(@NotBlank String systemId, String password, @DefaultValue("") String systemType) {
-    }
-
-    public record Worker(
-            @DefaultValue("500ms") Duration pollInterval,
-            @DefaultValue("100") @Min(1) int batchSize,
-            @DefaultValue("5") @Min(1) int maxAttempts,
-            @DefaultValue("5s") Duration retryBaseDelay,
-            @DefaultValue("5m") Duration stuckSubmittingTimeout) {
     }
 
     public record Dlr(

@@ -3,13 +3,11 @@ package com.example.smsgateway.domain;
 import org.jsmpp.util.DeliveryReceiptState;
 
 public enum MessageStatus {
-    // Submission lifecycle
-    PENDING,
-    SUBMITTING,
+    /**
+     * Accepted by the SMSC. Rows are only written after a successful submit; queued, retrying and
+     * failed messages live in RabbitMQ (sms.submit, sms.submit.retry, sms.submit.dlq).
+     */
     SUBMITTED,
-    FAILED,
-    /** Process stopped mid-submit; outcome unknown, not retried to avoid duplicates. */
-    SUBMIT_UNKNOWN,
 
     // Delivery receipt states
     ENROUTE,

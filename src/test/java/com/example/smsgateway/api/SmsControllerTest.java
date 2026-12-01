@@ -8,9 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.smsgateway.domain.SmsMessage;
+import com.example.smsgateway.queue.SubmitSmsCommand;
 import com.example.smsgateway.service.SmsService;
+import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -20,20 +23,22 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(SmsController.class)
 class SmsControllerTest {
 
+    private static final String BODY = """
+            {"requestId":"r1","msisdn":"254700000000","message":"hi","senderName":"ACME"}
+            """;
+
     @Autowired MockMvc mvc;
     @MockitoBean SmsService smsService;
 
     @Test
     void acceptsValidRequest() throws Exception {
         given(smsService.accept("r1", "254700000000", "ACME", "hi"))
-                .willReturn(new SmsMessage("r1", "254700000000", "ACME", "hi"));
+                .willReturn(new SubmitSmsCommand("r1", "254700000000", "ACME", "hi", Instant.now()));
 
-        mvc.perform(post("/api/v1/sms").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"requestId":"r1","msisdn":"254700000000","message":"hi","senderName":"ACME"}
-                        """))
+        mvc.perform(post("/api/v1/sms").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.requestId").value("r1"))
-                .andExpect(jsonPath("$.status").value("PENDING"));
+                .andExpect(jsonPath("$.status").value("QUEUED"));
     }
 
     @Test
@@ -51,13 +56,23 @@ class SmsControllerTest {
     @Test
     void duplicateReturnsConflict() throws Exception {
         given(smsService.accept(anyString(), anyString(), anyString(), anyString()))
-                .willThrow(new SmsService.DuplicateRequestException(new SmsMessage("r1", "254700000000", "ACME", "hi")));
+                .willThrow(new SmsService.DuplicateRequestException(
+                        new SmsMessage("r1", "254700000000", "ACME", "hi", "1001", Instant.now())));
 
-        mvc.perform(post("/api/v1/sms").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"requestId":"r1","msisdn":"254700000000","message":"hi","senderName":"ACME"}
-                        """))
+        mvc.perform(post("/api/v1/sms").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.existing.status").value("PENDING"));
+                .andExpect(jsonPath("$.existing.status").value("SUBMITTED"))
+                .andExpect(jsonPath("$.existing.messageId").value("1001"));
+    }
+
+    @Test
+    void queueUnavailableReturns503() throws Exception {
+        given(smsService.accept(anyString(), anyString(), anyString(), anyString()))
+                .willThrow(new AmqpException("publish not confirmed"));
+
+        mvc.perform(post("/api/v1/sms").contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.title").value("Queue unavailable"));
     }
 
     @Test

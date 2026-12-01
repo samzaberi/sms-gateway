@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -60,6 +62,7 @@ public class SmscSimulator implements ServerMessageReceiverListener, AutoCloseab
     private volatile boolean running = true;
     private volatile long dlrDelayMs = 200;
     private volatile String dlrStat = "DELIVRD";
+    private final Queue<Integer> submitErrors = new ConcurrentLinkedQueue<>();
 
     public SmscSimulator() throws IOException {
         try (ServerSocket s = new ServerSocket(0)) {
@@ -76,6 +79,15 @@ public class SmscSimulator implements ServerMessageReceiverListener, AutoCloseab
     public void dlrDelayMs(long ms) { this.dlrDelayMs = ms; }
     public void dlrStat(String stat) { this.dlrStat = stat; }
     public boolean rxBound() { return rxSession != null && rxSession.getSessionState().isBound(); }
+
+    /** The next {@code count} submit_sm are answered with {@code commandStatus} instead of being accepted. */
+    public void failNextSubmits(int commandStatus, int count) {
+        for (int i = 0; i < count; i++) {
+            submitErrors.add(commandStatus);
+        }
+    }
+
+    public void clearSubmitErrors() { submitErrors.clear(); }
 
     private void acceptLoop() {
         while (running) {
@@ -97,6 +109,10 @@ public class SmscSimulator implements ServerMessageReceiverListener, AutoCloseab
 
     @Override
     public SubmitSmResult onAcceptSubmitSm(SubmitSm submitSm, SMPPServerSession source) throws ProcessRequestException {
+        Integer error = submitErrors.poll();
+        if (error != null) {
+            throw new ProcessRequestException("simulated failure", error);
+        }
         String id = Long.toString(ids.incrementAndGet());
         byte[] payload = submitSm.getShortMessage();
         OptionalParameter p = submitSm.getOptionalParameter(OptionalParameter.Tag.MESSAGE_PAYLOAD);

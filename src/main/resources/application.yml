@@ -14,6 +14,30 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        acknowledge-mode: auto
+        prefetch: 10
+        # Submits are throttled to smpp.submit-tps by a shared rate limiter; these only bound
+        # how many submit_sm can be in flight at once.
+        concurrency: 4
+        max-concurrency: 16
+
+sms:
+  queue:
+    # Delay before a transiently failed submit is retried. It is the x-message-ttl of
+    # sms.submit.retry: changing it requires deleting that queue so it can be redeclared.
+    retry-delay: 10s
+    # Total submit attempts before a message goes to sms.submit.dlq
+    max-attempts: 5
+    # How long POST waits for the broker to confirm the publish
+    publish-confirm-timeout: 5s
 
 smpp:
   host: ${SMPP_HOST:localhost}
@@ -35,12 +59,6 @@ smpp:
   reconnect-max-delay: 60s
   # submit_sm per second across this instance
   submit-tps: 50
-  worker:
-    poll-interval: 500ms
-    batch-size: 100
-    max-attempts: 5
-    retry-base-delay: 5s
-    stuck-submitting-timeout: 5m
   dlr:
     # How the DLR id relates to the submit_sm_resp id:
     # AS_IS | SUBMIT_HEX_DLR_DECIMAL | SUBMIT_DECIMAL_DLR_HEX
