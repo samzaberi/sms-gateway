@@ -32,7 +32,7 @@ public class SmsMessage {
     @Column(nullable = false, columnDefinition = "text")
     private String message;
 
-    @Column(name = "message_id", unique = true, length = 64)
+    @Column(name = "message_id", nullable = false, unique = true, length = 64)
     private String messageId;
 
     @Enumerated(EnumType.STRING)
@@ -42,16 +42,11 @@ public class SmsMessage {
     @Column(name = "error_code", length = 32)
     private String errorCode;
 
-    @Column(nullable = false)
-    private int attempts;
-
-    @Column(name = "next_attempt_at", nullable = false)
-    private Instant nextAttemptAt;
-
+    /** When the API accepted the request (before it was queued). */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    @Column(name = "submitted_at")
+    @Column(name = "submitted_at", nullable = false)
     private Instant submittedAt;
 
     @Column(name = "dlr_received_at")
@@ -63,22 +58,26 @@ public class SmsMessage {
     protected SmsMessage() {
     }
 
-    public SmsMessage(String requestId, String msisdn, String senderName, String message) {
+    /** A row is only created once the SMSC has accepted the message, so it starts as SUBMITTED. */
+    public SmsMessage(String requestId, String msisdn, String senderName, String message, String messageId,
+                      Instant acceptedAt) {
         this.requestId = requestId;
         this.msisdn = msisdn;
         this.senderName = senderName;
         this.message = message;
-        this.status = MessageStatus.PENDING;
+        this.messageId = messageId;
+        this.status = MessageStatus.SUBMITTED;
+        this.createdAt = acceptedAt;
+        this.submittedAt = Instant.now();
     }
 
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
-        createdAt = now;
-        updatedAt = now;
-        if (nextAttemptAt == null) {
-            nextAttemptAt = now;
+        if (createdAt == null) {
+            createdAt = now;
         }
+        updatedAt = now;
     }
 
     @PreUpdate
@@ -94,8 +93,6 @@ public class SmsMessage {
     public String getMessageId() { return messageId; }
     public MessageStatus getStatus() { return status; }
     public String getErrorCode() { return errorCode; }
-    public int getAttempts() { return attempts; }
-    public Instant getNextAttemptAt() { return nextAttemptAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getSubmittedAt() { return submittedAt; }
     public Instant getDlrReceivedAt() { return dlrReceivedAt; }

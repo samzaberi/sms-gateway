@@ -1,6 +1,6 @@
 package com.example.smsgateway.api;
 
-import com.example.smsgateway.domain.SmsMessage;
+import com.example.smsgateway.queue.SubmitSmsCommand;
 import com.example.smsgateway.service.SmsService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -22,12 +22,15 @@ public class SmsController {
         this.smsService = smsService;
     }
 
-    /** Queues the SMS; it is submitted asynchronously. Poll GET for status. */
+    /**
+     * Queues the SMS; it is submitted asynchronously. GET returns 404 until the SMSC has accepted
+     * it, then the stored record.
+     */
     @PostMapping
-    public ResponseEntity<SmsResponse> send(@Valid @RequestBody SmsRequest request) {
-        SmsMessage saved = smsService.accept(request.requestId(), request.msisdn(), request.senderName(),
+    public ResponseEntity<SmsAcceptedResponse> send(@Valid @RequestBody SmsRequest request) {
+        SubmitSmsCommand queued = smsService.accept(request.requestId(), request.msisdn(), request.senderName(),
                 request.message());
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(SmsResponse.from(saved));
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(SmsAcceptedResponse.queued(queued.requestId()));
     }
 
     @GetMapping("/{requestId}")

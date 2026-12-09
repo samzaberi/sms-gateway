@@ -1,32 +1,44 @@
 package com.example.smsgateway.service;
 
+import com.example.smsgateway.config.RabbitConfig;
 import com.example.smsgateway.domain.SmsMessage;
 import com.example.smsgateway.domain.SmsMessageRepository;
+import com.example.smsgateway.queue.SubmitPublisher;
+import com.example.smsgateway.queue.SubmitSmsCommand;
+import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.amqp.AmqpException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class SmsService {
 
     private final SmsMessageRepository repository;
+    private final SubmitPublisher publisher;
 
-    public SmsService(SmsMessageRepository repository) {
+    public SmsService(SmsMessageRepository repository, SubmitPublisher publisher) {
         this.repository = repository;
+        this.publisher = publisher;
     }
 
-    /** Queues a message as PENDING. requestId is the idempotency key. */
-    public SmsMessage accept(String requestId, String msisdn, String senderName, String message) {
+    /**
+     * Queues the message on {@code sms.submit} and returns once the broker has confirmed it.
+     * Dedupe on requestId is best effort: only requests that were already submitted and recorded
+     * are rejected; the listener skips any later duplicate that is already recorded.
+     *
+     * @throws DuplicateRequestException if a message with this requestId is already recorded
+     * @throws AmqpException if the broker did not confirm the publish
+     */
+    public SubmitSmsCommand accept(String requestId, String msisdn, String senderName, String message) {
+        String normalizedMsisdn = msisdn.startsWith("+") ? msisdn.substring(1) : msisdn;
         repository.findByRequestId(requestId).ifPresent(existing -> {
             throw new DuplicateRequestException(existing);
         });
-        String normalizedMsisdn = msisdn.startsWith("+") ? msisdn.substring(1) : msisdn;
-        try {
-            return repository.saveAndFlush(new SmsMessage(requestId, normalizedMsisdn, senderName, message));
-        } catch (DataIntegrityViolationException e) {
-            // concurrent request with the same requestId
-            throw repository.findByRequestId(requestId).map(DuplicateRequestException::new).orElseThrow(() -> e);
-        }
+        SubmitSmsCommand command = new SubmitSmsCommand(requestId, normalizedMsisdn, senderName, message,
+                Instant.now());
+        publisher.publish(RabbitConfig.SUBMIT_QUEUE, command, Map.of(RabbitConfig.ATTEMPT_HEADER, 1));
+        return command;
     }
 
     public Optional<SmsMessage> find(String requestId) {
